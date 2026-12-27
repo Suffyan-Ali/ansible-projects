@@ -1,0 +1,18 @@
+name: Inventory reporting
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Run localhost twice and verify the private CSV
+        run: |
+          python3 -m venv "$RUNNER_TEMP/verify"
+          source "$RUNNER_TEMP/verify/bin/activate"
+          python3 -m pip install ansible-core==2.17.14
+          bash ansible-server-report-project/check-report.sh
