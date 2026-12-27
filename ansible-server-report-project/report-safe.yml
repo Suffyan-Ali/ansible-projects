@@ -1,0 +1,26 @@
+---
+- name: Write one local report per inventory alias
+  hosts: servers
+  gather_facts: true
+  become: false
+  tasks:
+    - name: Reject unsafe file names
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+          - ansible_facts['hostname'] is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+    - name: Protect reports on the controller
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/reports"
+        state: directory
+        mode: '0700'
+      delegate_to: localhost
+      run_once: true
+    - name: Persist only non-sensitive inventory facts
+      ansible.builtin.copy:
+        dest: "{{ playbook_dir }}/reports/{{ inventory_hostname }}.csv"
+        mode: '0600'
+        content: |
+          alias,hostname,cpus,memory_mb
+          {{ inventory_hostname }},{{ ansible_facts['hostname'] }},{{ ansible_facts['processor_vcpus'] }},{{ ansible_facts['memtotal_mb'] }}
+      delegate_to: localhost
