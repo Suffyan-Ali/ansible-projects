@@ -1,126 +1,38 @@
-# Ansible Server Report Automation Project
+# Linux inventory reports
 
-This project automates the process of collecting daily server details like IP address, hostname, and storage information from multiple Linux servers and sends the generated report via email. It uses a combination of **Ansible** and **Python** to ensure a seamless and efficient workflow.
+The local example gathers the system hostname, virtual CPU count and total memory. It uses the inventory alias for the filename, so a DNS name or hostname change does not break collection.
 
----
-
-## 🛠️ Project Requirements
-
-- Python 3.6+ installed on local and remote machines
-- Ansible installed on the local control machine
-- SSH access to remote Linux servers
-- Python standard libraries on local system for email
-
----
-
-## 📁 Project Structure
-
-```
-ansible-server-report-project/
-├── inventory.ini ansible-server-report-project             # Ansible inventory file with server details
-├── playbook.yml               # Main Ansible playbook for automation
-├── files/
-│   ├── command_map.json       # JSON file with Linux commands
-│   └── collect_info.py        # Python script to collect server info
-├── reports/                   # Folder to store fetched CSV reports
-├── send_report.py             # Local Python script to email the latest report
-└── README.md                  # Project documentation
+```mermaid
+flowchart LR
+  A["Inventory alias"] --> B["Gather Linux facts"]
+  B --> C["Validate names"]
+  C --> D["Controller writes one CSV per alias"]
 ```
 
----
+## Reproduce the check
 
-## 📌 Workflow Overview
-
-1. **Ansible playbook**:
-   - Connects to each server
-   - Copies `collect_info.py` and `command_map.json`
-   - Executes the script remotely to gather server details
-   - Generates a CSV report on each server
-   - Fetches the report back to the `reports/` folder on the local machine
-
-2. **send_report.py**:
-   - Finds the most recent CSV report in `reports/`
-   - Sends it as an email attachment to the manager
-
----
-
-## 📂 inventory.ini Example
-
-```ini
-[servers]
-192.168.1.101 ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
-192.168.1.102 ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
-```
-
----
-
-## ▶️ How to Run
-
-1. Run the Ansible playbook:
+Use a fresh checkout on Linux with Bash, Python 3.11 or 3.12 and venv support. Run from this directory. The local test uses ansible-core 2.17.14 for reproducibility.
 
 ```bash
-ansible-playbook -i inventory.ini playbook.yml
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install ansible-core==2.17.14
+ansible-playbook -i alias.ini report-safe.yml --list-hosts
+bash check-report.sh
 ```
 
-2. Send the report via email:
+The [inventory](alias.ini) maps `ubuntu-alias` to the local connection. The [play](report-safe.yml) delegates file creation to the controller. The [test](check-report.sh) checks one CSV row, positive CPU and memory counts, permissions and a second run with no changes. It does not print hardware values.
 
-```bash
-python3 send_report.py
-```
+## Expected behavior
 
----
+- The controller creates `reports/` with mode 0700 and `reports/ubuntu-alias.csv` with mode 0600.
+- The CSV includes the alias and the operating system hostname in separate columns.
+- With unchanged facts, the second play reports zero changes. A host configuration change can legitimately update the file.
 
-## 🧾 collect_info.py (Sample Overview)
+If gathering fails, verify Python and the connection type. If a filename assertion fails, check for spaces or punctuation in the inventory alias and the machine hostname. Keep report files private. Remove only the test output you created with `rm -f reports/ubuntu-alias.csv`.
 
-- Reads `command_map.json`
-- Executes each command using `subprocess`
-- Writes output to a CSV file (`server_report_<hostname>.csv`)
+## Original collector
 
----
+The existing [playbook](playbook.yml), [Python collector](files/collect_info.py) and [command map](files/command_map.json) illustrate collecting additional host information and fetching a generated file. The original code uses the OS hostname when writing the report and the inventory name when fetching it. These can differ. Review all command-map entries and temporary file handling before any remote use.
 
-## 🧾 command_map.json Example
-
-```json
-{
-  "Hostname": "hostname",
-  "IP Address": "hostname -I",
-  "Disk Usage": "df -h"
-}
-```
-
----
-
-## 📧 Email Script Configuration
-
-Ensure you configure SMTP details inside `send_report.py`, such as:
-
-- SMTP server (e.g., smtp.gmail.com)
-- Port
-- Sender email and password (use App Passwords if using Gmail)
-- Recipient email address
-
----
-
-## 📈 Benefits
-
-- Saves daily manual work
-- Ensures timely and error-free reporting
-- Easy to extend with more server checks
-- Helps in production-grade monitoring automation
-
----
-
-## 👤 Author
-
-**Suffyan Ali**  
-Cloud & DevOps Enthusiast | Linux Automation | Infrastructure as Code
-
----
-
-## 🤝 Contributions
-
-Suggestions, improvements, and PRs are welcome!
-
----
-
-Happy Automating with Ansible & Python! ⚙️
+The original mail script is independent of both playbooks. The local check never invokes it. Keep mail credentials in a private secret store and review the recipient and data before any external delivery. No scheduler is configured here.
